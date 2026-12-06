@@ -1,0 +1,18 @@
+# Copy this example to ~/.dbt/profiles.yml (or pass --profiles-dir).
+# dbt is not part of the uv project dependencies; install dbt-postgres separately.
+#
+# The live warehouse used by this repository keeps the dbt views in the gold
+# schema, alongside the tables created by sql/gold/galaxy_schema_etl.sql.
+# Keeping schema: gold makes the ref() dependencies resolve in one place.
+depi_analytics_new:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DB_HOST', 'localhost') }}"
+      port: 5432
+      user: "{{ env_var('DB_USER') }}"
+      password: "{{ env_var('DB_PASSWORD') }}"
+      dbname: "{{ env_var('DB_NAME', 'depi_db') }}"
+      schema: gold
+      threads: 4

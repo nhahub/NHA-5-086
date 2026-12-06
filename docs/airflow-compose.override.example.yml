@@ -1,0 +1,16 @@
+# Copy this file to airflow/docker-compose.override.yaml.
+#
+# The base airflow/docker-compose.yaml sets DB_HOST=host.docker.internal so the
+# containers can reach PostgreSQL on the Docker host, but it does not forward
+# the remaining DB_* variables. This override loads them from the repository
+# root .env. `environment` in the base file still wins for DB_HOST.
+services:
+  airflow-webserver:
+    env_file:
+      - ../.env
+  airflow-scheduler:
+    env_file:
+      - ../.env
+  airflow-init:
+    env_file:
+      - ../.env

@@ -1,0 +1,13 @@
+name: 'depi_analytics_new'
+version: '1.0.0'
+profile: 'depi_analytics_new'
+
+model-paths: ["models"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  depi_analytics_new:
+    +materialized: view

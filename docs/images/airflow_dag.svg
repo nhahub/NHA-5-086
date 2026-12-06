@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="760" viewBox="0 0 1600 760" font-family="Arial, Helvetica, 'DejaVu Sans', sans-serif">
+  <rect width="1600" height="760" fill="#F8FAFC"/>
+  <text x="56" y="52" font-size="12" fill="#4F46E5" font-weight="700" letter-spacing="3.2">DATA ENGINEERING PORTFOLIO</text>
+  <text x="56" y="92" font-size="34" fill="#0F172A" font-weight="700">Airflow DAG</text>
+  <text x="56" y="124" font-size="16" fill="#475569">depi_notebooks_to_silver — seven notebook tasks, a Parquet gate, the Silver load, and the Kafka event-stream branch.</text>
+  <text x="1544" y="92" font-size="12" fill="#0D9488" font-weight="700" text-anchor="end" letter-spacing="2">11 TASKS · 2 PATHS</text>
+  <line x1="56" y1="146" x2="1544" y2="146" stroke="#CBD5E1" stroke-width="1"/>
+
+  <!-- Trigger -->
+  <rect x="56" y="214" width="156" height="96" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="134" y="248" font-size="10" fill="#64748B" font-weight="700" text-anchor="middle" letter-spacing="2">TRIGGER</text>
+  <text x="134" y="274" font-size="16" fill="#0F172A" font-weight="700" text-anchor="middle">Schedule</text>
+  <text x="134" y="296" font-size="12" fill="#475569" text-anchor="middle">0 2 * * *</text>
+  <line x1="214" y1="262" x2="254" y2="262" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" marker-end="url(#garrow)"/>
+
+  <!-- Seven notebook tasks -->
+  <rect x="264" y="160" width="552" height="320" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="288" y="192" font-size="10.5" fill="#4F46E5" font-weight="700" letter-spacing="1.8">7 PARALLEL PYTHONOPERATOR TASKS</text>
+  <rect x="286" y="216" width="238" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <circle cx="308" cy="237" r="7" fill="#4F46E5"/>
+  <text x="326" y="242" font-size="13" fill="#0F172A" font-weight="700">run_users</text>
+  <rect x="546" y="216" width="238" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <circle cx="568" cy="237" r="7" fill="#4F46E5"/>
+  <text x="586" y="242" font-size="13" fill="#0F172A" font-weight="700">run_products</text>
+  <rect x="286" y="274" width="238" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <circle cx="308" cy="295" r="7" fill="#4F46E5"/>
+  <text x="326" y="300" font-size="13" fill="#0F172A" font-weight="700">run_distribution_centers</text>
+  <rect x="546" y="274" width="238" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <circle cx="568" cy="295" r="7" fill="#4F46E5"/>
+  <text x="586" y="300" font-size="13" fill="#0F172A" font-weight="700">run_inventory_items</text>
+  <rect x="286" y="332" width="238" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <circle cx="308" cy="353" r="7" fill="#4F46E5"/>
+  <text x="326" y="358" font-size="13" fill="#0F172A" font-weight="700">run_orders</text>
+  <rect x="546" y="332" width="238" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <circle cx="568" cy="353" r="7" fill="#4F46E5"/>
+  <text x="586" y="358" font-size="13" fill="#0F172A" font-weight="700">run_order_items</text>
+  <rect x="286" y="390" width="238" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <circle cx="308" cy="411" r="7" fill="#4F46E5"/>
+  <text x="326" y="416" font-size="13" fill="#0F172A" font-weight="700">run_events</text>
+  <text x="288" y="460" font-size="10.5" fill="#64748B">Papermill writes executed notebooks to notebooks/runs/{ds}/</text>
+  <path d="M 816 300 H 856" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" marker-end="url(#garrow)"/>
+
+  <!-- Check and load -->
+  <rect x="864" y="214" width="220" height="96" rx="14" fill="#FFFBEB" stroke="#D97706" stroke-width="1.2"/>
+  <text x="974" y="248" font-size="10" fill="#D97706" font-weight="700" text-anchor="middle" letter-spacing="2">CHECK</text>
+  <text x="974" y="274" font-size="15" fill="#0F172A" font-weight="700" text-anchor="middle">check_parquet_files</text>
+  <text x="974" y="296" font-size="10.5" fill="#475569" text-anchor="middle">fails on missing / empty</text>
+  <line x1="1086" y1="262" x2="1126" y2="262" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" marker-end="url(#garrow)"/>
+
+  <rect x="1134" y="214" width="206" height="96" rx="14" fill="#ECFDF5" stroke="#0D9488" stroke-width="1.2"/>
+  <text x="1237" y="248" font-size="10" fill="#0D9488" font-weight="700" text-anchor="middle" letter-spacing="2">LOAD</text>
+  <text x="1237" y="274" font-size="16" fill="#0F172A" font-weight="700" text-anchor="middle">load_silver</text>
+  <text x="1237" y="296" font-size="10.5" fill="#475569" text-anchor="middle">incremental append</text>
+
+  <!-- Kafka branch -->
+  <path d="M 1237 310 V 340 H 974 V 366" fill="none" stroke="#0D9488" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#tarrow)"/>
+  <rect x="864" y="376" width="220" height="96" rx="14" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+  <text x="974" y="410" font-size="10" fill="#0D9488" font-weight="700" text-anchor="middle" letter-spacing="2">STREAM · PRODUCE</text>
+  <text x="974" y="436" font-size="15" fill="#0F172A" font-weight="700" text-anchor="middle">send_to_kafka</text>
+  <text x="974" y="458" font-size="10.5" fill="#475569" text-anchor="middle">1,000 new events</text>
+  <line x1="1086" y1="424" x2="1126" y2="424" stroke="#0D9488" stroke-width="1.8" stroke-linecap="round" marker-end="url(#tarrow)"/>
+
+  <rect x="1134" y="376" width="206" height="96" rx="14" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+  <text x="1237" y="410" font-size="10" fill="#0D9488" font-weight="700" text-anchor="middle" letter-spacing="2">STREAM · CONSUME</text>
+  <text x="1237" y="436" font-size="16" fill="#0F172A" font-weight="700" text-anchor="middle">read_from_kafka</text>
+  <text x="1237" y="458" font-size="10.5" fill="#475569" text-anchor="middle">hourly aggregate</text>
+  <line x1="1342" y1="424" x2="1382" y2="424" stroke="#0D9488" stroke-width="1.8" stroke-linecap="round" marker-end="url(#tarrow)"/>
+
+  <rect x="1390" y="392" width="154" height="64" rx="12" fill="#0F172A"/>
+  <text x="1467" y="418" font-size="10" fill="#94A3B8" font-weight="700" text-anchor="middle" letter-spacing="2">DONE</text>
+  <text x="1467" y="440" font-size="13" fill="#F8FAFC" font-weight="700" text-anchor="middle">Silver + hourly agg</text>
+
+  <!-- Info cards -->
+  <rect x="56" y="540" width="358" height="82" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="74" y="566" font-size="9.5" fill="#64748B" font-weight="700" letter-spacing="1.8">SCHEDULE</text>
+  <text x="74" y="592" font-size="16" fill="#0F172A" font-weight="700">0 2 * * *</text>
+  <text x="74" y="612" font-size="10.5" fill="#64748B">Africa/Cairo</text>
+  <rect x="438" y="540" width="358" height="82" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="456" y="566" font-size="9.5" fill="#64748B" font-weight="700" letter-spacing="1.8">RETRIES</text>
+  <text x="456" y="592" font-size="16" fill="#0F172A" font-weight="700">1 retry</text>
+  <text x="456" y="612" font-size="10.5" fill="#64748B">2-minute delay</text>
+  <rect x="820" y="540" width="358" height="82" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="838" y="566" font-size="9.5" fill="#64748B" font-weight="700" letter-spacing="1.8">EXECUTOR</text>
+  <text x="838" y="592" font-size="16" fill="#0F172A" font-weight="700">LocalExecutor</text>
+  <text x="838" y="612" font-size="10.5" fill="#64748B">max 3 active tasks</text>
+  <rect x="1202" y="540" width="358" height="82" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="1220" y="566" font-size="9.5" fill="#64748B" font-weight="700" letter-spacing="1.8">BATCH</text>
+  <text x="1220" y="592" font-size="16" fill="#0F172A" font-weight="700">1,000 events</text>
+  <text x="1220" y="612" font-size="10.5" fill="#64748B">thelook.events topic</text>
+
+  <rect x="56" y="658" width="1488" height="1" fill="#CBD5E1"/>
+  <text x="56" y="688" font-size="12" fill="#64748B">Scope: cleaning → Silver → Kafka hourly aggregate. Validation, the Gold rebuild, dbt, Power BI refresh, and ML remain separate steps.</text>
+  <text x="56" y="710" font-size="12" fill="#64748B">The DAG is defined in airflow/dags/depi_etl_dag.py; Kafka defaults to kafka:9092 and gold.fact_stream_events_hourly, with kafka-python-ng baked into the image.</text>
+
+  <defs>
+    <marker id="garrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94A3B8"/>
+    </marker>
+    <marker id="tarrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#0D9488"/>
+    </marker>
+  </defs>
+</svg>

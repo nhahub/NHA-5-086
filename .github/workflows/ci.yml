@@ -1,0 +1,94 @@
+# .github/workflows/ci.yml
+# Checks the whole project on every push and pull request.
+# Safe: it never connects to your real database, Power BI, or any real data.
+#
+# 3 jobs run side by side:
+#   1. tests   -> runs the 81 pytest tests (mocked/temporary data, no real database)
+#   2. dbt     -> checks the 10 dbt models compile (dbt parse, no database needed)
+#   3. airflow -> builds the Airflow Docker image and checks the DAG loads with no errors
+
+name: CI
+
+on:
+  push:
+    branches: [main, test-actions]   # runs when you push to these branches
+  pull_request:                      # runs on every pull request
+  workflow_dispatch:                 # adds a manual "Run workflow" button
+
+jobs:
+  # ---------------------------------------------------------------- 1. Python tests
+  tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Set up Python (version from .python-version)
+        run: uv python install
+
+      - name: Install dependencies (exact versions from uv.lock)
+        run: uv sync --locked --dev
+
+      - name: Run tests
+        run: uv run pytest tests -v
+
+  # ---------------------------------------------------------------- 2. dbt models
+  dbt:
+    name: dbt parse
+    runs-on: ubuntu-latest
+    env:
+      # Fake values: dbt parse only reads the files, it never connects.
+      DB_USER: ci
+      DB_PASSWORD: ci
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dbt
+        run: pip install dbt-postgres
+
+      - name: Create dbt profile from the example in docs/
+        run: |
+          mkdir -p ~/.dbt
+          cp docs/dbt-profiles.example.yml ~/.dbt/profiles.yml
+
+      - name: Check the dbt models
+        working-directory: depi_dbt/depi_analytics_new
+        run: dbt parse
+
+  # ---------------------------------------------------------------- 3. Airflow
+  airflow:
+    name: Airflow DAG check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build the Airflow image (same Dockerfile you use locally)
+        run: docker build -t depi-airflow airflow/
+
+      - name: Check the DAG loads with no import errors
+        run: |
+          docker run --rm \
+            --entrypoint bash \
+            -v "$PWD/airflow/dags:/opt/airflow/dags" \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=false \
+            depi-airflow -c "
+              airflow db migrate > /dev/null &&
+              python -c '
+          from airflow.models import DagBag
+          bag = DagBag(dag_folder=\"/opt/airflow/dags\", include_examples=False)
+          print(\"DAGs found:\", list(bag.dags))
+          print(\"Import errors:\", bag.import_errors)
+          assert bag.dags, \"No DAGs found\"
+          assert not bag.import_errors, \"DAG has import errors\"
+          '"

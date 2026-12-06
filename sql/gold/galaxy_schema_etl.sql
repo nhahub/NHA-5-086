@@ -303,7 +303,20 @@ JOIN gold.dim_event_profile ep
        AND ep.traffic_source = COALESCE(e.traffic_source, 'Unknown');
 
 -- =====================================================================
--- 5) VIEW (replaces the customer_activity table)
+-- 5) STREAMING AGGREGATE (populated by the Kafka consumer)
+--    One row per date / hour / event profile. The consumer upserts into
+--    this table, so it must exist before the stream consumer runs.
+-- =====================================================================
+CREATE TABLE gold.fact_stream_events_hourly (
+    date_key          INT      NOT NULL REFERENCES gold.dim_date(date_key),
+    hour              SMALLINT NOT NULL,
+    event_profile_key INT      NOT NULL REFERENCES gold.dim_event_profile(event_profile_key),
+    event_count       BIGINT   NOT NULL DEFAULT 0,
+    PRIMARY KEY (date_key, hour, event_profile_key)
+);
+
+-- =====================================================================
+-- 6) VIEW (replaces the customer_activity table)
 -- =====================================================================
 CREATE OR REPLACE VIEW gold.vw_customer_activity AS
 SELECT
@@ -327,7 +340,7 @@ GROUP BY du.user_id;
 -- dynamic reference date: replace DATE '2022-06-08' with CURRENT_DATE
 
 -- =====================================================================
--- 6) Sanity checks (expected counts from the source data)
+-- 7) Sanity checks (expected counts from the source data)
 -- =====================================================================
 
 SELECT 'fact_sales'     AS tbl, COUNT(*) AS rows, 180952  AS expected FROM gold.fact_sales
