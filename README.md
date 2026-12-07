@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/images/hero.svg" alt="DEPI E-Commerce Data Warehouse — from raw commerce data to trusted analytics" width="100%"/>
+<img src="docs/images/hero.svg" alt="DataForge — DEPI E-Commerce Data Warehouse, from raw commerce data to trusted analytics" width="100%"/>
 
-# DEPI E-Commerce Data Warehouse
+# DataForge — DEPI E-Commerce Data Warehouse
 
-**A medallion data platform on PostgreSQL: notebook-based cleaning, an incremental Silver load, a Kafka event-stream branch, a galaxy-schema Gold layer, ten dbt views, a three-page Power BI report, a leakage-safe churn benchmark, KMeans segmentation and revenue/profit forecasting tracked in MLflow, and a six-page Streamlit analytics & ML platform.**
+**A medallion data platform on PostgreSQL: notebook-based cleaning, an incremental Silver load, a galaxy-schema Gold layer, two isolated Kafka paths (a scheduled bridge and a continuous event simulator), ten tested dbt views, a three-page Power BI report, a leakage-safe churn benchmark, KMeans segmentation and revenue/profit forecasting tracked in MLflow, a batch ML prediction runner, a DataForge desktop control center, and a Streamlit analytics & ML platform.**
 
 <p>
   <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.13"/>
@@ -17,13 +17,15 @@
   <img src="https://img.shields.io/badge/MLflow-3_experiments-0194E2?style=for-the-badge&logo=mlflow&logoColor=white" alt="MLflow"/>
   <img src="https://img.shields.io/badge/scikit--learn-1.9-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" alt="scikit-learn"/>
   <img src="https://img.shields.io/badge/Apache_Parquet-50ABF1?style=for-the-badge&logo=apacheparquet&logoColor=white" alt="Apache Parquet"/>
-  <img src="https://img.shields.io/badge/pytest-81_passing-2ea44f?style=for-the-badge&logo=pytest&logoColor=white" alt="81 tests passing"/>
-  <a href="https://github.com/amretman77/depi-project/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/amretman77/depi-project/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status"/></a>
+  <img src="https://img.shields.io/badge/pytest-109_passing-2ea44f?style=for-the-badge&logo=pytest&logoColor=white" alt="109 tests passing"/>
+  <img src="https://img.shields.io/badge/DataForge-desktop_control_center-1f6feb?style=for-the-badge&logo=gnome&logoColor=white" alt="DataForge desktop control center"/>
+  <a href="https://github.com/nhahub/NHA-5-086/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nhahub/NHA-5-086/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status"/></a>
 </p>
 
 <p>
   <a href="#project-overview"><b>Overview</b></a> ·
   <a href="#system-architecture"><b>Architecture</b></a> ·
+  <a href="#dataforge-desktop"><b>DataForge</b></a> ·
   <a href="#end-to-end-pipeline"><b>Pipeline</b></a> ·
   <a href="#database-architecture"><b>Data Model</b></a> ·
   <a href="#airflow-orchestration"><b>Airflow</b></a> ·
@@ -36,7 +38,7 @@
 
 </div>
 
-> **Project boundary.** The repository starts at the **Bronze** schema in PostgreSQL. It does **not** ship the raw source dataset, a Bronze ingestion job, or credentials. Everything after Bronze is reproducible from the code and SQL in this repository. The Kafka branch starts later, from cleaned `silver.events`.
+> **Project boundary.** The repository starts at the **Bronze** schema in PostgreSQL. It does **not** ship the raw source dataset, a Bronze ingestion job, or credentials. Everything after Bronze is reproducible from the code and SQL in this repository. Both Kafka paths start later, from cleaned `silver.events`. The `models/` directory (training notebooks, MLflow store, serialized artifacts) and `cleaned_data/` are gitignored local artifacts; the code that produces and consumes them is committed.
 
 <details>
 <summary><b>Table of Contents</b></summary>
@@ -47,6 +49,7 @@
 - [Key Features](#key-features)
 - [Technology Stack](#technology-stack)
 - [System Architecture](#system-architecture)
+- [DataForge Desktop Control Center](#dataforge-desktop)
 - [End-to-End Data Pipeline](#end-to-end-pipeline)
 - [Data Sources and Dataset Description](#data-sources)
 - [Database Architecture](#database-architecture)
@@ -54,8 +57,10 @@
 - [Data Cleaning and Transformation](#cleaning--transformation)
 - [Apache Airflow Orchestration](#airflow-orchestration)
 - [Kafka Event Streaming](#kafka-event-streaming)
+- [Continuous Kafka Simulator](#continuous-kafka-simulator)
 - [dbt Analytics Models](#dbt-analytics-models)
 - [Power BI Report](#power-bi-report)
+- [ML Batch Prediction Runner](#ml-batch-runner)
 - [Project Directory Structure](#project-directory-structure)
 - [Installation and Setup](#installation-and-setup)
 - [Environment Configuration](#environment-configuration)
@@ -80,24 +85,25 @@
 | **Source** | 7 TheLook operational tables loaded into PostgreSQL `bronze` (Kaggle upload happens before the repository boundary) |
 | **Cleaned data** | **3,343,644 rows** across 7 Parquet files (~187 MB) |
 | **Silver** | 7 typed, deduplicated tables; incremental append by `MAX(primary key)` |
-| **Streaming** | Kafka 3.9.0 topic `thelook.events`; producer publishes up to **1,000 new `silver.events` rows per run**; consumer aggregates them into `gold.fact_stream_events_hourly` |
-| **Gold** | **3 fact tables + 6 conformed dimensions + 1 analytics view + 1 stream aggregate** |
-| **Analytics** | **10 dbt models**, all materialized as views |
+| **Streaming (scheduled)** | Kafka 3.9.0 topic `thelook.events`; the producer publishes up to `STREAM_BATCH_SIZE` (default **100,000**) new `silver.events` rows per run; the consumer aggregates them into `gold.fact_stream_events_hourly` |
+| **Streaming (simulator)** | Isolated continuous replay path: topic `thelook.events.simulated`, group `depi-events-simulator`, lifecycle tables `stream.kafka_simulator_*`, controllable Start / Pause / Resume / Stop |
+| **Gold** | **3 core fact tables + 6 conformed dimensions + 1 analytics view + 1 stream aggregate** |
+| **Analytics** | **10 dbt models**, all materialized as views, with `sources.yml` and **58 schema tests** |
 | **BI** | **3-page Power BI template**, 28 visuals, 19 DAX measures |
-| **ML** | Churn benchmark (4 models), KMeans segmentation (`k=4`), revenue/profit forecasting (LR + RF), tracked in **MLflow** |
-| **Serving** | **Six-page Streamlit analytics & ML platform** + Power BI template + MLflow-tracked model artifacts |
+| **ML** | Churn benchmark (4 models), KMeans segmentation (`k=4`), revenue/profit forecasting (LR + RF), tracked in **MLflow**, plus a batch prediction runner writing `reports/ml_predictions/` |
+| **Serving** | **DataForge desktop control center** + a Streamlit analytics & ML platform (6 registered pages plus 4 additional page modules) + Power BI template + MLflow-tracked model artifacts |
 | **Orchestration** | Airflow DAG `depi_notebooks_to_silver` — **11 tasks**, daily at 02:00 Africa/Cairo |
-| **Quality** | **81 pytest tests**; 7/7 primary-key and 9/9 foreign-key checks pass |
-| **Stack** | Python 3.13 · PostgreSQL · Parquet · Airflow · Kafka · dbt · Power BI · Streamlit · Plotly · MLflow · scikit-learn |
+| **Quality** | **109 pytest tests**; 7/7 primary-key and 9/9 foreign-key checks pass; dbt `not_null` / `unique` / `relationships` tests |
+| **Stack** | Python 3.13 · PostgreSQL · Parquet · Airflow · Kafka · dbt · Power BI · Streamlit · Plotly · MLflow · scikit-learn · skops · DuckDB · GTK4/libadwaita |
 
-<sub>Counts come from the local Parquet snapshot, the validation CSV reports, the dbt project, the Power BI template, and the test suite. “3.34M” refers to the seven cleaned source tables; the Gold view adds 79,894 derived customer-activity rows. Kafka moves a bounded batch, so the stream aggregate has no fixed expected row count.</sub>
+<sub>Counts come from the local Parquet snapshot, the validation CSV reports, the dbt project, the Power BI template, and the test suite. “3.34M” refers to the seven cleaned source tables; the Gold view adds 79,894 derived customer-activity rows. Kafka moves a bounded batch in the scheduled path, so the stream aggregate has no fixed expected row count; the simulator replays historical events continuously into its own aggregate.</sub>
 
 ---
 
 <a id="project-overview"></a>
 ## 🧭 Project Overview
 
-This is an end-to-end **e-commerce analytics warehouse** built for the Digital Egypt Pioneers Initiative (DEPI). Raw operational data from the **TheLook e-commerce dataset (Kaggle)** is extracted from PostgreSQL, cleaned and validated in notebooks, exported to Parquet, loaded incrementally into a Silver schema, and modeled into a Gold galaxy schema. A bounded Kafka branch replays new website events from Silver and aggregates them into an hourly Gold table, while dbt, Power BI, MLflow-tracked ML models, and a six-page Streamlit platform serve analytics and machine learning.
+This is an end-to-end **e-commerce analytics warehouse** built for the Digital Egypt Pioneers Initiative (DEPI), branded **DataForge**. Raw operational data from the **TheLook e-commerce dataset (Kaggle)** is extracted from PostgreSQL, cleaned and validated in notebooks, exported to Parquet, loaded incrementally into a Silver schema, and modeled into a Gold galaxy schema. Two isolated Kafka paths replay website events from Silver: a scheduled Airflow bridge that writes an hourly Gold aggregate, and a continuous simulator controlled from the UI. dbt, Power BI, MLflow-tracked ML models, a batch prediction runner, the DataForge desktop control center, and a Streamlit platform serve analytics and machine learning.
 
 The design goal is not “move data from A to B.” It is to make every downstream number **traceable to a defined layer, a known grain, and a repeatable command**.
 
@@ -108,24 +114,28 @@ The design goal is not “move data from A to B.” It is to make every downstre
 - **Validation** in a dedicated notebook that writes schema, primary-key, foreign-key, and missing-value reports.
 - **Incremental Silver loading** with per-table transactions, primary-key deduplication, and high-water-mark filtering.
 - **Kafka event streaming** from `silver.events` into `gold.fact_stream_events_hourly`, orchestrated as a producer → topic → consumer chain.
+- **A continuous Kafka event simulator** (`src/depi_project/streaming/simulator_*.py`) with Start / Pause / Resume / Stop control, checkpointing, heartbeats, deduplication, and an isolated topic/consumer group.
 - **Dimensional modeling** in SQL: three core facts, six conformed dimensions, unknown members, an activity view, and a stream aggregate.
-- **Analytics engineering** with ten dbt views over the Gold schema.
+- **Analytics engineering** with ten dbt views, declared `sources.yml`, and a `schema.yml` test suite over the Gold layer.
 - **Gold-to-ML loading** through `src/depi_project/etl/gold/loader.py`, which rebuilds the ML input datasets directly from Gold tables and views.
 - **Machine learning with MLflow tracking**: a leakage-safe churn benchmark, RFM/KMeans customer segmentation, and revenue/profit forecasting.
+- **A batch ML runner** (`src/depi_project/ml/runner.py`) that verifies saved artifacts and writes churn, forecast, and segmentation predictions to `reports/ml_predictions/`.
 - **Business intelligence** through a documented three-page Power BI template.
-- **A six-page Streamlit platform** for executive KPIs, data exploration, BI, ML inference, architecture, and monitoring.
-- **Orchestration** of the notebook → Parquet → Silver path with Airflow.
-- **Automated tests** for the cleaning library, connection factory, Bronze reader, Silver loader, Gold loader, and Streamlit services.
+- **A Streamlit platform** for executive KPIs, data exploration, BI, ML inference, architecture, monitoring, inventory, real-time activity, data quality, and model performance.
+- **A DataForge desktop control center** (`desktop/dataforge_control_center.py`) for starting/stopping the Compose stack and opening the dashboard.
+- **Orchestration** of the notebook → Parquet → Silver → Kafka path with Airflow.
+- **Automated tests** for the cleaning library, connection factory, Bronze reader, Silver loader, Gold loader, ML runner, simulator, inventory analytics, and Streamlit services.
 
 ### What is intentionally not claimed
 
 - There is **no Bronze ingestion script** and no raw data in the repository.
 - The validation notebook **reports** issues; it does not fail the pipeline. Quality gates are on the roadmap.
-- The Airflow DAG does **not** yet run validation, the Gold rebuild, dbt, Power BI refresh, or ML.
-- The Kafka path is a **bounded batch bridge**, not a continuous streaming service: one run moves at most 1,000 rows, only `events` are streamed, and the hourly aggregate is not consumed by dbt, Power BI, or ML.
-- The streaming client `kafka-python-ng` is installed in the Airflow image but is **not declared in `pyproject.toml`**, so local streaming runs need an explicit install.
+- The Airflow DAG does **not** yet run validation, the Gold rebuild, dbt, Power BI refresh, or ML. It ends after the scheduled Kafka read.
+- The scheduled Kafka path is a **bounded batch bridge**: one run moves at most `STREAM_BATCH_SIZE` rows (default 100,000), only `events` are streamed, and the hourly aggregate is not consumed by dbt, Power BI, or ML.
+- The **continuous simulator** is an additional, isolated path. Its Kafka client `kafka-python-ng` is installed in the Airflow image but is **not declared in `pyproject.toml`**, so local runs need an explicit install; the simulator service definitions are not in the base Compose file, and the `08 Real-Time Activity` page is present but not registered in `streamlit_app/app.py`'s default navigation.
 - The Power BI artifact is a **`.pbit` template**, not a `.pbix` with embedded data or a screenshot.
-- dbt has **no tests, sources, or snapshots** in the current project.
+- dbt now has **`sources.yml` and 58 schema tests**, but still no snapshots or exposures.
+- `models/` (training notebooks, MLflow store, artifacts) and `reports/ml_predictions/` are **generated/gitignored**, not committed. The DataForge desktop app targets **Linux/GNOME** (GTK4 + libadwaita).
 
 These boundaries matter: they separate what the repository proves from what it merely proposes.
 
@@ -178,7 +188,8 @@ This project creates a **single modeled warehouse** where:
 - **Medallion architecture with real boundaries** — raw Bronze, typed Silver, modeled Gold; each layer has a different storage and contract.
 - **Reusable cleaning library** — `src/depi_project/cleaning/check.py` provides dataframe guards, type selectors, null/duplicate profiling, and numeric/categorical validity checks.
 - **Incremental Silver loading** — each table has a natural key; the loader reads `MAX(key)`, filters newer rows, deduplicates, sorts, and appends in 10,000-row chunks inside a transaction.
-- **Bounded Kafka event stream** — `silver.events` → `thelook.events` → `gold.fact_stream_events_hourly`, moving at most 1,000 rows per run with cursor tracking in `stream.state` and an offset commit only after the database write.
+- **Bounded Kafka event stream** — `silver.events` → `thelook.events` → `gold.fact_stream_events_hourly`, moving up to `STREAM_BATCH_SIZE` rows per run (default 100,000) with cursor tracking in `stream.state` and an offset commit only after the database write.
+- **Continuous event simulator** — an isolated `thelook.events.simulated` replay path with Start/Pause/Resume/Stop, checkpoints, heartbeats, and message-level deduplication.
 - **Galaxy schema, not a single wide table** — sales, inventory, and events have different grains and share six conformed dimensions.
 - **Unknown-member handling** — `dim_date`, `dim_location`, `dim_user`, and `dim_product` include deliberate unknown rows so facts never break on missing references.
 - **Validation as an artifact** — four CSV reports capture schema, primary-key, foreign-key, and missing-value evidence.
@@ -186,9 +197,12 @@ This project creates a **single modeled warehouse** where:
 - **Three-page Power BI report** — sales overview, customer churn, and website funnel, backed by 19 DAX measures.
 - **Leakage-safe ML benchmark** — features stop at `2021-06-08`; the target describes the following 365 days.
 - **MLflow-tracked model portfolio** — churn, segmentation, and revenue/profit forecasting models persisted as artifacts and reused for inference.
-- **Six-page Streamlit platform** — command center, data explorer, BI studio, ML lab (churn, forecasting, segmentation), architecture map, and pipeline monitoring.
+- **Streamlit analytics platform** — command center, data explorer, BI studio, ML lab (churn, forecasting, segmentation), architecture map, and pipeline monitoring, plus additional modules for inventory intelligence, real-time activity, data quality, and ML model performance.
+- **DataForge desktop control center** — a native GTK4/libadwaita app that starts/stops the Compose stack, reports container and dashboard health, and opens the Streamlit UI.
+- **Continuous Kafka simulator** — an on-demand replay of `silver.events` with Pause/Resume checkpoints, heartbeats, message-level deduplication, and a separate topic/consumer group from the scheduled pipeline.
+- **Batch ML runner** — `ml/runner.py ensure` verifies/export saved models and `ml/runner.py predict` writes churn, forecast, and segmentation Parquet outputs plus a JSON summary.
 - **Airflow orchestration** — seven notebook tasks fan in to a Parquet check, the Silver load, and a Kafka send/read pair.
-- **81 automated tests** — fast unit tests with mocks and temporary Parquet files, plus Streamlit service/page tests; no live database required for the ETL/cleaning suite.
+- **109 automated tests** — fast unit tests with mocks and temporary Parquet files, plus ML runner, simulator, inventory, and Streamlit service/page tests.
 
 ---
 
@@ -204,14 +218,15 @@ This project creates a **single modeled warehouse** where:
 | **Data processing** | pandas 3.1 · NumPy | Cleaning, profiling, feature engineering |
 | **Storage format** | Apache Parquet · PyArrow 26 | Columnar hand-off between notebooks and the loader |
 | **Orchestration** | Apache Airflow 2.10.5 · LocalExecutor · Papermill | Headless notebook execution, Silver loading, and the Kafka send/read pair |
-| **Event streaming** | Apache Kafka 3.9.0 · kafka-python-ng | Bounded `silver.events` → `thelook.events` → `gold.fact_stream_events_hourly` bridge |
+| **Event streaming** | Apache Kafka 3.9.0 · kafka-python-ng | Scheduled `silver.events` → `thelook.events` → `gold.fact_stream_events_hourly` bridge, plus a continuous simulator on `thelook.events.simulated` |
 | **Transformations** | SQL + dbt Core 1.12.7 · dbt-postgres | Galaxy schema and ten analytics views |
 | **BI** | Power BI Desktop · DAX | Three-page report template |
-| **ML** | scikit-learn 1.9 · XGBoost 3.4 | Churn benchmark, RFM/KMeans segmentation, and revenue/profit forecasting |
+| **ML** | scikit-learn 1.9 · XGBoost 3.4 · skops · joblib | Churn benchmark, RFM/KMeans segmentation, revenue/profit forecasting, and batch inference |
 | **ML tracking** | MLflow 3.18 · SQLite | Experiment tracking, metrics, and serialized model artifacts (`models/mlflow.db`) |
-| **Serving app** | Streamlit 1.68 · Plotly 7.2 | Six-page analytics & ML platform over the Gold schema |
+| **Serving app** | Streamlit 1.68 · Plotly 7.2 | Analytics & ML platform over the Gold schema (6 registered pages + 4 additional modules) |
+| **Desktop app** | GTK4 · libadwaita · WebKitGTK (optional) | DataForge control center for Compose services and the dashboard |
 | **Visualization** | Matplotlib · Seaborn | EDA and model evaluation figures |
-| **Testing** | pytest 9.2 | 81 unit and service tests |
+| **Testing** | pytest 9.2 | 109 unit, integration, and service tests |
 | **Containerization** | Docker · Docker Compose | Multi-service Airflow 2.10.5, metadata PostgreSQL 13, and Kafka 3.9.0 stack |
 | **CI/CD** | GitHub Actions | Automated `pytest`, `dbt parse`, and Airflow `DagBag` verification |
 | **Packaging** | uv · `pyproject.toml` | Reproducible Python environment |
@@ -239,10 +254,13 @@ This project creates a **single modeled warehouse** where:
 | **Gold SQL** | Build dimensions, facts, the activity view, and the stream aggregate | `sql/gold/galaxy_schema_etl.sql` |
 | **dbt project** | Publish ten business-facing views | `depi_dbt/depi_analytics_new/models/*.sql` |
 | **Gold → ML loader** | Rebuild ML input datasets from Gold tables and views | `src/depi_project/etl/gold/loader.py` |
-| **ML + MLflow** | Churn benchmark, segmentation, and forecasting; track metrics and persist models | `models/*.ipynb`, `models/mlflow.db`, `models/mlruns/` |
+| **ML + MLflow** | Churn benchmark, segmentation, and forecasting; track metrics and persist models | `models/*.ipynb`, `models/mlflow.db`, `models/mlruns/` (local/gitignored) |
+| **ML batch runner** | Verify saved models and write batch predictions | `src/depi_project/ml/runner.py`, `reports/ml_predictions/` |
 | **Power BI** | Three-page analytical report | `powerbi/customer_churn_depi.pbit` |
-| **Streamlit platform** | Six-page analytics & ML web application over Gold | `streamlit_app/app.py` |
-| **Airflow** | Orchestrate notebook → Parquet → Silver | `airflow/dags/depi_etl_dag.py` |
+| **Streamlit platform** | Analytics & ML web application over Gold | `streamlit_app/app.py` + `streamlit_app/pages/` |
+| **Continuous simulator** | Replay `silver.events` continuously with control and telemetry | `src/depi_project/streaming/simulator_*.py` |
+| **DataForge desktop** | Start/stop Compose services and open the dashboard | `desktop/dataforge_control_center.py`, `scripts/dataforge-*.sh` |
+| **Airflow** | Orchestrate notebook → Parquet → Silver → scheduled Kafka | `airflow/dags/depi_etl_dag.py` |
 
 ### The orchestration boundary
 
@@ -250,6 +268,24 @@ The diagram highlights two important distinctions:
 
 1. **Airflow orchestrates cleaning, Silver loading, and the bounded Kafka branch.** The Gold rebuild, dbt run, Power BI refresh, ML training, and Streamlit serving remain explicit downstream steps — documented and reproducible, but not DAG tasks.
 2. **Streaming is a branch, not a layer.** The producer reads `silver.events`, publishes to Kafka, and the consumer aggregates events into `gold.fact_stream_events_hourly`. Gold and every serving consumer still read the original `silver.events` path.
+
+---
+
+<a id="dataforge-desktop"></a>
+## 🖥️ DataForge Desktop Control Center
+
+DataForge ships a native Linux desktop app (`desktop/dataforge_control_center.py`, GTK4 + libadwaita) that wraps the Docker Compose stack and the Streamlit dashboard.
+
+| Capability | Implementation |
+|:--|:--|
+| **Start services** | `scripts/dataforge-start.sh --services-only` runs `docker compose up -d` and waits for health checks |
+| **Open dashboard** | `scripts/dataforge-start.sh --dashboard-only` launches Streamlit on `127.0.0.1:8501` and waits for `/_stcore/health` |
+| **Status** | `scripts/dataforge-start.sh --status-json` reports container state, health, and dashboard readiness |
+| **Stop** | `scripts/dataforge-stop.sh` stops the Streamlit process and the Compose project |
+| **Embedded UI** | Optional WebKitGTK webview renders the Streamlit dashboard inside the app |
+| **Desktop entry** | `dataforge.desktop` + `assets/logo_icon.png` |
+
+Prerequisites: Docker + Compose, a project `.venv` with Streamlit (`uv sync`), and GTK4/libadwaita (WebKitGTK optional). The app is Linux/GNOME-oriented; on other platforms use the shell scripts or run the services manually.
 
 ---
 
@@ -267,11 +303,14 @@ flowchart LR
     C --> E["Silver loader<br/>MAX(pk) append"]
     E --> K["Kafka topic<br/>thelook.events"]
     K --> L["gold.fact_stream_events_hourly<br/>hourly aggregate"]
+    E --> Q["Continuous simulator<br/>thelook.events.simulated"]
+    Q --> R["stream.kafka_simulator_hourly<br/>lifecycle + hourly counts"]
     E --> F["Gold galaxy<br/>3 facts · 6 dims · 1 view · 1 stream agg"]
-    F --> G["10 dbt<br/>views"]
+    F --> G["10 dbt views<br/>+ sources + tests"]
     F --> I["Gold → ML loader<br/>load_ml_datasets()"]
     I --> J["MLflow models<br/>churn · segmentation · forecasting"]
-    J --> S["Streamlit<br/>6-page app"]
+    J --> P["ML batch runner<br/>reports/ml_predictions/"]
+    J --> S["Streamlit app<br/>+ DataForge desktop"]
     G --> S
     H --> S
 ```
@@ -284,11 +323,13 @@ flowchart LR
 | 2 | **Clean** | Raw DataFrames | `cleaned_data/*.parquet` | Seven notebooks in `notebooks/` |
 | 3 | **Validate** | Cleaned Parquet | `validation/reports/*.csv` | `validation/01_schema_validation.ipynb` |
 | 4 | **Load Silver** | Parquet files | Typed, deduplicated `silver` tables | `python -m depi_project.etl.silver.load_script` |
-| 5 | **Stream events** | `silver.events` | Hourly rows in `gold.fact_stream_events_hourly` | `depi_project.streaming.producer` → Kafka → `consumer` |
+| 5 | **Stream events (scheduled)** | `silver.events` | Hourly rows in `gold.fact_stream_events_hourly` | `depi_project.streaming.producer` → Kafka → `consumer` |
+| 5b | **Simulate events (continuous)** | `silver.events` | Lifecycle rows + hourly counts in `stream.kafka_simulator_*` | `simulator_controller` → `thelook.events.simulated` → `simulator_consumer` |
 | 6 | **Model Gold** | `silver` tables | 3 facts, 6 dimensions, 1 view, 1 stream aggregate | `sql/gold/galaxy_schema_etl.sql` |
-| 7 | **Publish marts** | `gold` tables | 10 dbt views | `dbt run` |
+| 7 | **Publish marts** | `gold` tables | 10 dbt views + dbt tests | `dbt run`, `dbt test` |
 | 8 | **Train & track** | Gold tables/views | Churn, segmentation, and forecasting models logged to MLflow | `models/*.ipynb`, `notebooks/customer_churn_prediction.ipynb`, `scripts/export_profit_models.py` |
-| 9 | **Serve** | Gold + Parquet + MLflow artifacts | BI pages, Streamlit platform, churn benchmark | Power BI template, `streamlit_app/app.py` |
+| 9 | **Batch predict** | Gold + saved artifacts | Churn/forecast/segmentation Parquet + JSON summary | `python -m depi_project.ml.runner predict` |
+| 10 | **Serve** | Gold + Parquet + MLflow artifacts | BI pages, Streamlit platform, DataForge desktop, churn benchmark | Power BI template, `streamlit_app/app.py`, `desktop/dataforge_control_center.py` |
 
 ### Expected checkpoints
 
@@ -543,7 +584,7 @@ The repository includes a **bounded event-stream branch** built on Apache Kafka.
 
 ```mermaid
 flowchart LR
-    S["silver.events<br/>2,420,738 rows"] -->|"producer<br/>next 1,000 by (created_at, id)"| T["Kafka topic<br/>thelook.events"]
+    S["silver.events<br/>2,420,738 rows"] -->|"producer<br/>next batch by (created_at, id)"| T["Kafka topic<br/>thelook.events"]
     T -->|"consumer group<br/>depi-events-hourly"| D["gold.fact_stream_events_hourly<br/>hourly upsert"]
     T -.->|"rebuild group<br/>depi-events-hourly-rebuild"| D
     ST["stream.state<br/>producer cursor + consumer offset"] -.-> S
@@ -559,7 +600,7 @@ flowchart LR
 | **Producer cursor** | `stream.state` row `producer` | `streaming/producer.py` |
 | **Consumer group** | `depi-events-hourly` | `streaming/consumer.py` |
 | **Rebuild consumer group** | `depi-events-hourly-rebuild` | `streaming/rebuild_consumer.py` |
-| **Batch size** | `1,000` rows | `STREAM_BATCH_SIZE` |
+| **Batch size** | `100,000` rows | `STREAM_BATCH_SIZE` (default in `streaming/common.py`) |
 | **Source** | `silver.events` | `streaming/common.py` |
 | **Target** | `gold.fact_stream_events_hourly` | created by `sql/gold/galaxy_schema_etl.sql` |
 | **State** | `stream.state` | created at runtime by `ensure_objects` |
@@ -569,7 +610,7 @@ flowchart LR
 `src/depi_project/streaming/producer.py`:
 
 1. Reads the `producer` cursor (`last_created_at`, `last_id`) from `stream.state`; it is empty on the first run.
-2. Selects the next 1,000 rows from `silver.events` where `created_at IS NOT NULL`, ordered by `(created_at, id)` and capped by `STREAM_BATCH_SIZE`.
+2. Selects the next `STREAM_BATCH_SIZE` rows (default 100,000) from `silver.events` where `created_at IS NOT NULL`, ordered by `(created_at, id)`.
 3. Serializes the rows as JSON, keyed by event `id`, and publishes them to `thelook.events` with `acks="all"` and three retries.
 4. Flushes the producer, then saves the last `(created_at, id)` as the new cursor. The cursor advances only after Kafka confirms the batch.
 
@@ -620,13 +661,50 @@ Build Gold first: the consumer reads `gold.dim_date` and `gold.dim_event_profile
 ### Scope and limitations
 
 - Only `events` are streamed; orders, products, and inventory are not.
-- Each producer run moves at most one batch (1,000 rows by default), selected by `(created_at, id)`.
+- Each producer run moves at most one batch (`STREAM_BATCH_SIZE`, default 100,000 rows), selected by `(created_at, id)`.
 - The consumer drains whatever the broker has available within the 10-second timeout; it is not batch-limited like the producer.
 - The consumer requires the Gold dimensions and aggregate table. The Airflow DAG's `read_from_kafka` task runs before the Gold rebuild, so build Gold before triggering the DAG.
 - The Airflow services do not declare a Kafka health dependency; start the broker before triggering the DAG.
 - The topic is auto-created by the broker; the Compose file does not declare partitions or retention explicitly.
 - `gold.fact_stream_events_hourly` is not consumed by dbt, Power BI, or the ML notebook.
-- There are no automated tests for the producer or consumer, and `kafka-python-ng` is not in `pyproject.toml`.
+- The scheduled producer/consumer pair has no dedicated unit tests, and `kafka-python-ng` is not in `pyproject.toml` (the simulator tests exist, but require the client and PostgreSQL).
+
+---
+
+<a id="continuous-kafka-simulator"></a>
+## 🎛️ Continuous Kafka Simulator
+
+In addition to the scheduled Airflow bridge, the repository includes a **continuous, on-demand event simulator** that replays historical `silver.events` rows in real time. It is fully isolated from the scheduled pipeline so the two never interfere.
+
+| Aspect | Scheduled bridge | Continuous simulator |
+|:--|:--|:--|
+| **Source** | `silver.events` | `silver.events` |
+| **Topic** | `thelook.events` | `thelook.events.simulated` |
+| **Consumer group** | `depi-events-hourly` | `depi-events-simulator` |
+| **Checkpoints** | `stream.state` (`producer`, `consumer`) | `stream.kafka_simulator_runs` + `stream.state` (`simulator_consumer`) |
+| **Target** | `gold.fact_stream_events_hourly` | `stream.kafka_simulator_messages` + `stream.kafka_simulator_hourly` |
+| **Trigger** | Airflow DAG | Start/Pause/Resume/Stop commands from the UI or DB |
+| **Modules** | `producer.py`, `consumer.py` | `simulator_controller.py`, `simulator_consumer.py`, `simulator_state.py` |
+
+### How it works
+
+1. **Controller** (`simulator_controller.py`) reads the active run from `stream.kafka_simulator_runs`, fetches the next chunk of `silver.events` in `(created_at, id)` order, publishes JSON payloads to `thelook.events.simulated`, and advances the checkpoint after Kafka confirms the batch.
+2. **Consumer** (`simulator_consumer.py`) polls the simulator topic, records a `consumed` state, deduplicates on `message_id` (`simulation_id:event_id`), validates events against `gold.dim_date` and `gold.dim_event_profile`, upserts hourly counts into `stream.kafka_simulator_hourly`, marks messages `processed` (or `failed`), and commits Kafka offsets only after the database transaction.
+3. **State helpers** (`simulator_state.py`) manage the command queue, heartbeat upserts, lifecycle counts, recent runs, and error diagnostics.
+4. **Single-instance safety** uses a PostgreSQL advisory lock plus a unique partial index, and deterministic batch ordering with bounded deadlock retries (`run_with_deadlock_retry`).
+
+Each event preserves both timestamps: `event_timestamp` (the original `created_at`) and `published_at` (when the simulator sent it), with `consumed_at` / `processed_at` added downstream. The Streamlit **08 Real-Time Activity** page renders live heartbeats, counts, and checkpoints.
+
+### Running it locally
+
+```bash
+uv pip install kafka-python-ng
+uv run python -m depi_project.streaming.common      # ensure stream.* objects
+uv run python -m depi_project.streaming.simulator_controller
+uv run python -m depi_project.streaming.simulator_consumer
+```
+
+Build the Gold dimensions first: the consumer joins `gold.dim_date` and `gold.dim_event_profile`. The simulator modules are present, but the base `airflow/docker-compose.yaml` does not yet define dedicated `kafka-simulator` / `kafka-consumer` services, and `08 Real-Time Activity` is not registered in `streamlit_app/app.py`'s default navigation — launch the modules directly or add them to Compose/navigation.
 
 ---
 
@@ -654,7 +732,7 @@ The dbt project lives in `depi_dbt/depi_analytics_new`. All ten models are mater
 
 ### Dependency style
 
-Most models reference `gold.*` directly. Only `vw_customer_segments` and `vw_age_group_revenue` use dbt `ref()` dependencies. That is visible in the lineage diagram as dashed versus solid arrows.
+`models/sources.yml` declares the `silver` and `gold` source tables, so models resolve their base relations through `source('gold', ...)`; the two customer views also chain through `ref('vw_customer_activity')` and `ref('vw_orders')`. `models/schema.yml` adds **58 data-quality tests** (`not_null`, `unique`, `accepted_values`, and `relationships`).
 
 ### Important semantic note
 
@@ -673,12 +751,13 @@ set -a && source .env && set +a
 cd depi_dbt/depi_analytics_new
 dbt debug
 dbt run
+dbt test
 dbt docs generate && dbt docs serve
 ```
 
 `docs/dbt-profiles.example.yml` uses `env_var()` for credentials and sets `schema: gold`, matching the live warehouse. The profile itself is not committed.
 
-> The project has no `sources.yml`, dbt tests, snapshots, seeds, or macros. `dbt test` currently has nothing to run. Tests and source freshness are roadmap items.
+> The project now includes `sources.yml` and a `schema.yml` test suite, but still has no snapshots, seeds, macros, exposures, or source-freshness checks.
 
 ---
 
@@ -729,39 +808,75 @@ The report is shipped as **`powerbi/customer_churn_depi.pbit`**, a Power BI temp
 
 ---
 
+<a id="ml-batch-runner"></a>
+## 🤖 ML Batch Prediction Runner
+
+`src/depi_project/ml/runner.py` turns the saved model artifacts into repeatable batch outputs from the Gold warehouse.
+
+| Command | What it does |
+|:--|:--|
+| `python -m depi_project.ml.runner ensure` | Verifies the core saved artifacts (churn, segmentation, revenue models) and exports the profit models via `scripts/export_profit_models.py` only when missing (or with `--force-retrain`) |
+| `python -m depi_project.ml.runner predict` | Builds features from Gold, loads the saved models, and writes batch predictions |
+
+```bash
+uv run python -m depi_project.ml.runner ensure
+uv run python -m depi_project.ml.runner predict
+```
+
+Outputs are written to `reports/ml_predictions/`:
+
+| File | Content |
+|:--|:--|
+| `churn_predictions.parquet` | Per-customer churn probability and predicted label |
+| `forecast_backtest.parquet` | Held-out monthly revenue/profit backtest and model predictions |
+| `segmentation_predictions.parquet` | RFM features and KMeans cluster assignment |
+| `latest_ml_summary.json` | Row counts, churn rate/threshold, next-month forecast, cluster counts |
+
+The runner reuses the exact feature builders from the notebooks (8 churn features, 18 forecast features, 3 RFM features) and never retrains on a normal run. It needs the `models/` artifacts and a populated Gold schema; `models/` is gitignored, so it must exist locally.
+
+---
+
 <a id="project-directory-structure"></a>
 ## 🗂️ Project Directory Structure
 
 ```text
-depi-project/
+NHA-5-086/
 │
-├── airflow/                         # Optional orchestration stack
+├── airflow/                         # Orchestration stack
 │   ├── dags/depi_etl_dag.py         # 7 notebooks -> check -> Silver -> Kafka
 │   ├── docker-compose.yaml          # Airflow 2.10.5 + Kafka 3.9.0
 │   ├── Dockerfile                   # Pinned notebook + Kafka client deps
 │   └── config/, plugins/, logs/
 │
+├── assets/                          # DataForge logos (PNG + SVG)
+├── desktop/
+│   └── dataforge_control_center.py  # GTK4/libadwaita control center
+│
 ├── depi_dbt/depi_analytics_new/     # dbt project
 │   ├── dbt_project.yml              # name, profile, view materialization
-│   └── models/*.sql                 # 10 analytics views
+│   └── models/
+│       ├── sources.yml              # silver + gold source declarations
+│       ├── schema.yml               # 58 data-quality tests
+│       └── vw_*.sql                 # 10 analytics views
 │
 ├── docs/
+│   ├── ARCHITECTURE.md              # Current architecture guide
 │   ├── PROJECT_GUIDE.md             # Friendly walkthrough
 │   ├── FULL_PROJECT_WALKTHROUGH.md  # End-to-end narrative + team roles
 │   ├── data-cleaning-and-silver-layer.md  # Cleaning + Silver deep dive
 │   ├── dbt-profiles.example.yml     # Profile template (schema: gold)
 │   ├── airflow-compose.override.example.yml
+│   ├── Data Forge Final pres.pptx   # Final presentation
+│   ├── Project_Infographic.pdf      # One-page infographic
 │   └── images/                      # README diagrams (SVG)
 │
-├── gui/                             # Legacy GUI prototype (tests/build cache only)
-│
-├── models/                          # ML notebooks + MLflow tracking
+├── models/                          # ML notebooks + MLflow (gitignored, local)
 │   ├── Customer churn.ipynb         # Churn models + interactive prediction
 │   ├── Customer_Segmentation.ipynb  # RFM + KMeans
 │   ├── Ecommernce.ipynb             # Revenue/profit forecasting
 │   ├── mlflow.db                    # MLflow SQLite tracking store
 │   ├── mlruns/                      # MLflow artifacts
-│   └── exported/                    # Exported profit models (generated, gitignored)
+│   └── exported/                    # Exported profit/churn models (generated)
 │
 ├── notebooks/
 │   ├── distribution_centers.ipynb
@@ -779,9 +894,13 @@ depi-project/
 │   └── Customer_Churn_PowerBI_Documentation.docx
 │
 ├── reports/                         # Committed EDA / ML figures (PNG)
+│   └── ml_predictions/              # Batch runner outputs (generated)
 │
 ├── scripts/
-│   └── export_profit_models.py      # One-time profit model exporter
+│   ├── dataforge-start.sh           # Start Compose services / dashboard
+│   ├── dataforge-stop.sh            # Stop services and dashboard
+│   ├── export_profit_models.py      # One-time profit model exporter
+│   └── export_churn_model.py        # Export the churn pipeline for inference
 │
 ├── sql/
 │   ├── silver/create/schema.sql     # Reference DDL (9 tables; 7 loaded)
@@ -796,20 +915,28 @@ depi-project/
 │   │   ├── bronze/loader.py         # Schema-qualified reader
 │   │   ├── silver/load_script.py    # Incremental Parquet -> Silver
 │   │   └── gold/loader.py           # Gold -> ML datasets
+│   ├── ml/runner.py                 # Batch ML verification + prediction
 │   └── streaming/
 │       ├── common.py                # Topic, bootstrap, batch size, state DDL
 │       ├── producer.py              # silver.events -> thelook.events
 │       ├── consumer.py              # thelook.events -> gold.fact_stream_events_hourly
-│       └── rebuild_consumer.py      # Replay topic into the aggregate
+│       ├── hourly_consumer.py       # Shared hourly aggregation logic
+│       ├── rebuild_consumer.py      # Replay topic into the aggregate
+│       ├── simulator_controller.py  # Continuous simulated producer
+│       ├── simulator_consumer.py    # Continuous simulated consumer
+│       └── simulator_state.py       # Commands, heartbeats, telemetry
 │
-├── streamlit_app/                   # Six-page analytics & ML platform
-│   ├── app.py                       # Streamlit entry point
-│   ├── pages/                       # 01 Command Center ... 06 Monitoring
-│   ├── services/                    # data, database, churn, forecasting, segmentation, airflow
+├── streamlit_app/                   # Analytics & ML platform
+│   ├── app.py                       # Streamlit entry point (6 registered pages)
+│   ├── pages/                       # 01-06 + 07 Inventory, 08 Real-Time,
+│   │                                #   09 Data Quality, 12 ML Performance
+│   ├── services/                    # data, database, churn, forecasting,
+│   │                                #   segmentation, inventory, monitoring,
+│   │                                #   simulator, airflow
 │   ├── components/, utils/, styles/
 │   └── .streamlit/config.toml
 │
-├── tests/                           # 81 pytest tests
+├── tests/                           # 109 pytest tests
 ├── validation/
 │   ├── 01_schema_validation.ipynb
 │   └── reports/                     # 4 committed CSV audit reports
@@ -817,6 +944,8 @@ depi-project/
 ├── .github/workflows/ci.yml         # pytest + dbt parse + DAG import check
 ├── cleaned_data/                    # Generated Parquet (gitignored)
 ├── .env.example
+├── .python-version                  # 3.13
+├── dataforge.desktop                # Linux desktop entry
 ├── pyproject.toml
 ├── uv.lock
 └── README.md
@@ -837,14 +966,15 @@ depi-project/
 | **JupyterLab** | Runs the cleaning and validation notebooks; not a declared project dependency, install as shown below |
 | **dbt-postgres** *(optional)* | Builds the ten analytics views |
 | **Docker + Compose** *(optional)* | Runs the Airflow stack and the Kafka broker |
-| **kafka-python-ng** *(optional)* | Runs the producer/consumer outside the Airflow image |
+| **kafka-python-ng** *(optional)* | Runs the producer/consumer and simulator outside the Airflow image |
+| **GTK4 + libadwaita** *(optional, Linux)* | Runs the DataForge desktop control center (WebKitGTK optional for the embedded dashboard) |
 | **Power BI Desktop** *(optional, Windows)* | Opens and refreshes the `.pbit` report |
 
 ### 1 · Clone and install
 
 ```bash
-git clone https://github.com/amretman77/depi-project.git
-cd depi-project
+git clone https://github.com/nhahub/NHA-5-086.git
+cd NHA-5-086
 
 uv sync
 uv pip install jupyterlab ipykernel
@@ -924,9 +1054,9 @@ psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
 |:--|:--|:--|
 | `KAFKA_BOOTSTRAP` | `kafka:9092` | Producer and consumer |
 | `KAFKA_TOPIC` | `thelook.events` | Producer and consumer |
-| `STREAM_BATCH_SIZE` | `1000` | Producer |
+| `STREAM_BATCH_SIZE` | `100000` | Scheduled producer |
 
-The defaults target the Compose network. From the host, set `KAFKA_BOOTSTRAP=localhost:9094`. These variables are read directly by `streaming/common.py` and are not listed in `.env.example`.
+The defaults target the Compose network. From the host, set `KAFKA_BOOTSTRAP=localhost:9094`. These variables are read directly by `streaming/common.py` and are not listed in `.env.example`. The continuous simulator uses `KAFKA_BOOTSTRAP` too, with its topic (`thelook.events.simulated`) and consumer group (`depi-events-simulator`) defined as constants rather than environment variables.
 
 ### dbt
 
@@ -938,7 +1068,7 @@ set -a && source .env && set +a
 
 ### Airflow
 
-The base compose file sets `DB_HOST=host.docker.internal` so containers can reach a PostgreSQL instance on the Docker host. The override example forwards the remaining `DB_*` variables from the root `.env` via `env_file`. Kafka settings use the Compose defaults (`kafka:9092`, `thelook.events`, batch size 1,000) and need no override.
+The base compose file sets `DB_HOST=host.docker.internal` so containers can reach a PostgreSQL instance on the Docker host. The override example forwards the remaining `DB_*` variables from the root `.env` via `env_file`. Kafka settings use the Compose defaults (`kafka:9092`, `thelook.events`, batch size 100,000) and need no override.
 
 ### Power BI
 
@@ -1003,9 +1133,23 @@ uv run python -m depi_project.streaming.producer
 uv run python -m depi_project.streaming.consumer
 ```
 
-Each pair of runs aggregates up to 1,000 new events into `gold.fact_stream_events_hourly`. The producer only needs `silver.events`, but the consumer also needs the Gold dimensions and aggregate table. If Gold does not exist yet, run the Gold SQL from Step 5 before the consumer (or run only the producer now and the consumer after Step 5). This step is optional; skip it if you only need the warehouse.
+Each pair of runs moves up to `STREAM_BATCH_SIZE` events (default 100,000) into `gold.fact_stream_events_hourly`. The producer only needs `silver.events`, but the consumer also needs the Gold dimensions and aggregate table. If Gold does not exist yet, run the Gold SQL from Step 5 before the consumer (or run only the producer now and the consumer after Step 5). This step is optional; skip it if you only need the warehouse.
 
 > The Airflow image already includes `kafka-python-ng` and uses `kafka:9092`. The install and export above are only for running the modules from the host.
+
+#### Step 4b · Replay events with the continuous simulator (optional)
+
+After Gold exists, the simulator can replay `silver.events` continuously into its own topic and tables:
+
+```bash
+uv pip install kafka-python-ng
+export KAFKA_BOOTSTRAP=localhost:9094
+uv run python -m depi_project.streaming.common
+uv run python -m depi_project.streaming.simulator_controller
+uv run python -m depi_project.streaming.simulator_consumer
+```
+
+Control Start/Pause/Resume/Stop from the `08 Real-Time Activity` page (once registered in the app navigation) or by writing commands to `stream.kafka_simulator_runs`.
 
 #### Step 5 · Build the Gold galaxy schema
 
@@ -1024,16 +1168,25 @@ set -a && source .env && set +a
 cd depi_dbt/depi_analytics_new
 dbt debug
 dbt run
+dbt test
 ```
 
 #### Step 7 · Verify
 
 ```bash
 uv run pytest tests/ -v
-# 81 passed
+# 109 passed
 ```
 
-#### Step 8 · Serve
+#### Step 8 · Run batch ML predictions (optional)
+
+```bash
+uv run python -m depi_project.ml.runner ensure
+uv run python -m depi_project.ml.runner predict
+# outputs in reports/ml_predictions/
+```
+
+#### Step 9 · Serve
 
 - Open `powerbi/customer_churn_depi.pbit`, update the Parquet folder, and refresh.
 - Run `notebooks/customer_churn_prediction.ipynb` for the churn benchmark.
@@ -1042,6 +1195,14 @@ uv run pytest tests/ -v
 ```bash
 uv run streamlit run streamlit_app/app.py
 # http://localhost:8501
+```
+
+- Or launch the DataForge desktop control center (Linux/GNOME):
+
+```bash
+python3 desktop/dataforge_control_center.py
+# or: ./scripts/dataforge-start.sh --services-only
+#     ./scripts/dataforge-start.sh --dashboard-only
 ```
 
 ### Option B — Airflow
@@ -1087,11 +1248,13 @@ docker compose down -v
 | Validation | 4 CSV reports in `validation/reports/` |
 | Silver | 7 tables; `silver.events` = 2,420,738 rows |
 | Stream | `gold.fact_stream_events_hourly` gains hourly rows per run |
+| Simulator | `stream.kafka_simulator_hourly` gains hourly rows while a run is active |
 | Gold | 3 facts + 6 dimensions + `vw_customer_activity` + stream aggregate |
-| dbt | 10 views in the target schema |
-| Tests | 81 passed |
+| dbt | 10 views + 58 tests pass in the target schema |
+| ML runner | `reports/ml_predictions/` contains churn, forecast, and segmentation outputs |
+| Tests | 109 passed |
 | Power BI | 3 pages refresh successfully |
-| Streamlit | 6 pages render at `http://localhost:8501` |
+| Streamlit | 6 registered pages render at `http://localhost:8501` (4 more page modules included) |
 
 ---
 
@@ -1109,12 +1272,15 @@ uv run pytest tests/ -v
 | `test_cleaning.py` | Type guards, selectors, null/duplicate/validity checks | 39 |
 | `test_silver_loader.py` | Incremental filtering, dedupe, ordering, schema creation, full load | 14 |
 | `test_streamlit_app.py` | Input validation, ML parity, SQL services, page smoke tests | 14 |
+| `test_kafka_simulator.py` | Simulator config, serialization, controller lifecycle, dedup, deadlock retry, read-only dashboard | 12 |
+| `test_inventory_intelligence.py` | Inventory analytics queries and validation | 10 |
 | `test_gold_loader.py` | Gold → ML dataset queries and error handling | 7 |
+| `test_ml_runner.py` | Model verification, feature builders, prediction outputs | 6 |
 | `test_connection.py` | Engine configuration, defaults, caching, `pool_pre_ping` | 4 |
 | `test_bronze_loader.py` | Schema-qualified source reads and empty-table behavior | 3 |
-| **Total** | | **81** |
+| **Total** | | **109** |
 
-The cleaning, Bronze, Silver, and Gold loader tests use mocks and temporary Parquet files; **no live database is required** for that core suite. Streamlit service/page tests that touch PostgreSQL require a configured warehouse.
+The cleaning, Bronze, Silver, Gold loader, ML runner, and simulator unit tests use mocks and temporary files; **no live database is required** for the core unit suite. Streamlit service/page and simulator integration tests that touch PostgreSQL require a configured warehouse, and the simulator tests also require `kafka-python-ng`.
 
 ### Continuous integration
 
@@ -1158,12 +1324,12 @@ The churn notebook does more than train models:
 
 ### What is not tested
 
-- No dbt tests, source freshness checks, or schema tests.
+- dbt has schema tests, but no source-freshness checks, snapshots, or exposures.
 - No integration test that runs the full pipeline against PostgreSQL.
 - The date-order checks in the orders notebooks print counts; they do not fail the run.
 - Power BI measures are documented but not automatically tested.
 - The Airflow DAG is not covered by an end-to-end test.
-- The Kafka producer and consumer have no unit or integration tests; CI only checks that the DAG imports.
+- The scheduled Kafka producer/consumer pair has no dedicated unit tests; the continuous simulator has unit/integration tests, but CI only checks that the DAG imports and does not install `kafka-python-ng`.
 
 ---
 
@@ -1336,7 +1502,7 @@ Beyond the churn benchmark, `models/` contains two more ML families, all tracked
 
 ### Scope and caveats
 
-These are descriptive results from a fixed snapshot, not causal claims. There is no real-time ingestion — the Kafka branch is a bounded batch — no SLA, no production scheduler for Gold/dbt/BI, and no model monitoring. The ML result should be treated as a benchmark, not a deployed decision system.
+These are descriptive results from a fixed snapshot, not causal claims. There is no live production ingestion: the scheduled Kafka branch is a bounded batch, and the continuous simulator replays historical events. There is no SLA, no production scheduler for Gold/dbt/BI, and no model monitoring. The ML result should be treated as a benchmark, not a deployed decision system.
 
 ---
 
@@ -1350,18 +1516,19 @@ These are descriptive results from a fixed snapshot, not causal claims. There is
 | **Dimensional Modeling** | Designing a three-fact, six-conformed-dimension galaxy schema with surrogate keys, degenerate dimensions, unknown members (`-1`), `YYYYMMDD` integer date keys, and a stream aggregate in `sql/gold/galaxy_schema_etl.sql` |
 | **Analytics Engineering** | Publishing ten business-facing SQL views and `ref()` lineage in `depi_dbt/depi_analytics_new/`, while explicitly documenting revenue-status semantics against BI |
 | **Workflow Orchestration** | Orchestrating parallel Papermill notebook runs, a fail-fast Parquet gate, Silver loading, and Kafka tasks with `LocalExecutor` in `airflow/dags/depi_etl_dag.py` |
-| **Event Streaming** | Implementing a Kafka 3.9.0 KRaft producer/consumer pair (`src/depi_project/streaming/`) with a `stream.state` cursor/offset guard, hourly aggregation, and offset commits ordered after PostgreSQL writes |
+| **Event Streaming** | Implementing a Kafka 3.9.0 KRaft producer/consumer pair (`src/depi_project/streaming/`) with a `stream.state` cursor/offset guard, hourly aggregation, and offset commits ordered after PostgreSQL writes, plus a continuous simulator with advisory-lock single-instance safety and deadlock retries |
 | **Leakage-Safe ML Benchmarking** | Enforcing a strict `2021-06-08` temporal feature cutoff, independent SQL feature cross-checks, 5-fold CV, and out-of-fold threshold tuning in `notebooks/customer_churn_prediction.ipynb` |
-| **ML Engineering & Tracking** | Building churn, RFM/KMeans segmentation, and revenue/profit forecasting models from Gold data, tracking experiments in MLflow (`models/mlflow.db`), and reusing persisted artifacts for inference |
-| **Analytics App Development** | Delivering a six-page Streamlit + Plotly platform (`streamlit_app/`) over the Gold schema with SQL-backed exploration, BI filters, ML inference, and pipeline monitoring |
-| **Automated Testing, Docker & CI/CD** | Writing 81 fast unit/service tests (`tests/`), containerizing Airflow + Kafka (`airflow/docker-compose.yaml`), and gating pushes via `.github/workflows/ci.yml` |
+| **ML Engineering & Tracking** | Building churn, RFM/KMeans segmentation, and revenue/profit forecasting models from Gold data, tracking experiments in MLflow (`models/mlflow.db`), reusing persisted artifacts for inference, and running batch predictions (`src/depi_project/ml/runner.py`) |
+| **Analytics App Development** | Delivering a Streamlit + Plotly platform (`streamlit_app/`) over the Gold schema with SQL-backed exploration, BI filters, ML inference, pipeline monitoring, inventory analytics, real-time activity, and data-quality checks |
+| **Desktop & DevOps Tooling** | Building a GTK4/libadwaita DataForge control center (`desktop/`) and shell launchers (`scripts/dataforge-*.sh`) that manage the Compose stack and dashboard |
+| **Automated Testing, Docker & CI/CD** | Writing 109 unit/integration/service tests (`tests/`), containerizing Airflow + Kafka (`airflow/docker-compose.yaml`), and gating pushes via `.github/workflows/ci.yml` |
 
 ---
 
 <a id="streamlit-platform"></a>
-## 🖥️ Project Genesis — Streamlit Analytics & ML Platform
+## 🖥️ DataForge — Streamlit Analytics & ML Platform
 
-The repository includes a production-grade dark analytics and machine learning web application built with **Streamlit** and **Plotly** directly on top of the PostgreSQL `gold` schema and pre-trained ML pipelines.
+The repository includes a production-grade dark analytics and machine learning web application built with **Streamlit** and **Plotly** directly on top of the PostgreSQL `gold` schema and pre-trained ML pipelines. `streamlit_app/app.py` registers six pages by default; four additional page modules are included in `streamlit_app/pages/`.
 
 ### Features
 
@@ -1374,6 +1541,12 @@ The repository includes a production-grade dark analytics and machine learning w
   - **Customer Segmentation Studio**: Saved `KMeans` (`k=4`) RFM pipeline (`log1p` + `StandardScaler`), 2D PCA projection (`78.1%` variance explained), cluster profiles, and interactive new-customer assignment.
 - **05 · Pipeline Architecture**: Interactive Medallion + Kafka streaming + dbt + ML data lineage diagram and layer footprint.
 - **06 · Pipeline Monitoring**: PostgreSQL health & latency, schema row counts, data freshness timestamps, Kafka `stream.state` cursors, dbt `run_results.json`, Parquet staging inventory, and Airflow REST API probe with historical local log fallback.
+- **07 · Inventory Intelligence** *(included module)*: Stock health, distribution, sell-through, and valuation analytics over `gold.fact_inventory`.
+- **08 · Real-Time Activity** *(included module)*: Continuous Kafka simulator control (Start / Pause / Resume / Stop) plus live heartbeats, lifecycle counts, and checkpoints.
+- **09 · Data Quality Monitor** *(included module)*: Read-only Silver/Gold key and schema checks backed by `monitoring_service.py`.
+- **12 · ML Model Performance** *(included module)*: Saved evaluation metrics and latest batch prediction activity from `monitoring_service.py`.
+
+> The four modules above exist on disk but are not wired into the default `st.navigation` in `streamlit_app/app.py`; register them there to expose them in the sidebar.
 
 ### Launch Instructions
 
@@ -1394,10 +1567,12 @@ Open in your browser: `http://localhost:8501`
 | Priority | Improvement | Why it matters |
 |:--|:--|:--|
 | **High** | Extend the Airflow DAG to validation, Gold, dbt, and a BI refresh | The orchestration boundary is currently the biggest operational gap |
-| **High** | Add dbt tests, `sources.yml`, and exposures | Make the analytics layer self-verifying and lineage-aware |
-| **High** | Extend CI with SQL linting and a dbt build against an ephemeral PostgreSQL instance | CI currently parses dbt but does not execute the models |
-| **Medium** | Promote the Kafka bridge from a bounded batch to a continuous consumer, and feed the hourly aggregate into dbt and Power BI | Turn the streaming demo into an operational event path |
-| **Medium** | Add producer/consumer tests and declare `kafka-python-ng` in `pyproject.toml` | Close the streaming dependency and test gap |
+| **High** | Add dbt exposures, snapshots, and source-freshness checks | Extend the existing `sources.yml` + schema tests into full lineage and freshness monitoring |
+| **High** | Extend CI with SQL linting and a dbt build against an ephemeral PostgreSQL instance | CI currently parses dbt but does not execute the models or run `dbt test` |
+| **High** | Wire the continuous simulator into `airflow/docker-compose.yaml` and the default Streamlit navigation | The simulator modules and page exist but are not launched by the base stack |
+| **Medium** | Register pages 07/08/09/12 in `streamlit_app/app.py` | Four page modules are included but not visible in the sidebar |
+| **Medium** | Add a dedicated `kafka-simulator` / `kafka-consumer` Compose service and declare `kafka-python-ng` in `pyproject.toml` | Close the simulator deployment and dependency gap |
+| **Medium** | Add producer/consumer tests for the scheduled bridge | The simulator has tests, but the scheduled producer/consumer do not |
 | **Medium** | Replace the full Gold rebuild with merge/upsert facts | Reduce runtime and enable incremental refreshes |
 | **Medium** | Replace the text-based `MAX(pk)` watermark in the Silver loader with a numeric sequence or ingestion timestamp | Make Silver loads safe for non-monotonic or UUID keys |
 | **Medium** | Convert cleaning notebooks to parameterized scripts | Make the pipeline fully headless and testable end to end |
