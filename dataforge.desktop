@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=DataForge
+Comment=Control DataForge services and open the dashboard
+Exec=/usr/bin/python3 /home/amr/Work/Projects/Depi_Project/desktop/dataforge_control_center.py
+TryExec=/usr/bin/python3
+Icon=/home/amr/Work/Projects/Depi_Project/assets/logo_icon.png
+Terminal=false
+Categories=Development;
+StartupNotify=true
+StartupWMClass=org.depi.dataforge
